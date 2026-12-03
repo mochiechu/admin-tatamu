@@ -372,9 +372,18 @@
       postCategories = [...new Set(posts.map(post => String(post.kategori || '').trim()).filter(Boolean))];
       if (categoriesResult.error) toast('Kategori artikel tidak bisa dimuat: ' + pesan(categoriesResult.error), true);
     }
-    if (!p.error && !publishedPostsCount.error && postPublishedTotal === 0 && settings.blog_managed !== 'true') {
+    if (!p.error && !publishedPostsCount.error && settings.blog_managed !== 'true') {
       try {
-        publicPosts = await ambilArtikelPublik();
+        const fallbackPosts = await ambilArtikelPublik();
+        if (fallbackPosts.length) {
+          const { data: existingPublished, error } = await sb.from('posts')
+            .select('slug')
+            .eq('terbit', true)
+            .in('slug', fallbackPosts.map(post => post.slug));
+          if (error) throw error;
+          const publishedSlugs = new Set((existingPublished || []).map(post => post.slug));
+          publicPosts = fallbackPosts.filter(post => !publishedSlugs.has(post.slug));
+        }
         postsUseFallback = publicPosts.length > 0;
         publicFallbackPosts = postsBawaanPublik(publicPosts);
         postCategories = [...new Set([...postCategories, ...publicFallbackPosts.map(post => String(post.kategori || '').trim()).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'id'));
@@ -573,6 +582,7 @@
     $('#post-limit').value = String(postLimit);
     $('#post-offset').value = String(postOffset);
     $('#btn-post-seed').hidden = !postsUseFallback || preview;
+    $('#btn-post-seed').textContent = `Impor artikel publik (${publicPosts.length})`;
     $('#btn-post-seed').disabled = preview;
     const filteredPreview = preview && postCategory ? posts.filter(post => post.kategori === postCategory) : posts;
     const pageTotal = preview ? filteredPreview.length : postTotal;
