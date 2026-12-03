@@ -384,7 +384,7 @@
       postCategories = [...new Set(posts.map(post => String(post.kategori || '').trim()).filter(Boolean))];
       if (categoriesResult.error) toast('Kategori artikel tidak bisa dimuat: ' + pesan(categoriesResult.error), true);
     }
-    if (!p.error && !publishedPostsCount.error && settings.blog_managed !== 'true') {
+    if (!p.error && !publishedPostsCount.error && postPublishedTotal === 0) {
       try {
         publicPosts = await ambilArtikelPublikBelumTerbit();
         postsUseFallback = publicPosts.length > 0;
@@ -584,9 +584,9 @@
     categorySelect.value = postCategory;
     $('#post-limit').value = String(postLimit);
     $('#post-offset').value = String(postOffset);
-    $('#btn-post-seed').hidden = preview || settings.blog_managed === 'true';
+    $('#btn-post-seed').hidden = !postsUseFallback || preview;
     $('#btn-post-seed').textContent = `Impor artikel publik (${publicPosts.length})`;
-    $('#btn-post-seed').disabled = preview || settings.blog_managed === 'true';
+    $('#btn-post-seed').disabled = preview;
     const filteredPreview = preview && postCategory ? posts.filter(post => post.kategori === postCategory) : posts;
     const pageTotal = preview ? filteredPreview.length : postTotal;
     const pagePosts = preview ? filteredPreview.slice(postOffset, postOffset + postLimit) : posts;
@@ -657,7 +657,7 @@
     }
   });
   $('#btn-post-seed').addEventListener('click', async () => {
-    if (preview || settings.blog_managed === 'true') return;
+    if (preview || !postsUseFallback || !publicPosts.length) return;
     const button = $('#btn-post-seed');
     button.disabled = true;
     try {
@@ -696,13 +696,12 @@
       });
       const { error } = await sb.from('posts').insert(rows);
       if (error) throw error;
-      await tandaiDikelola('blog_managed');
       postOffset = 0;
       toast('Artikel publik diimpor.'); await muatSemua();
     } catch (error) {
       toast(pesan(error), true);
     } finally {
-      button.disabled = preview || settings.blog_managed === 'true';
+      button.disabled = preview || !postsUseFallback;
     }
   });
 
@@ -725,7 +724,6 @@
         return;
       }
       try {
-        await tandaiDikelola('blog_managed');
         const { error } = await sb.from('posts').delete().eq('id', p.id);
         if (error) throw error;
         toast('Artikel dihapus.'); muatSemua();
